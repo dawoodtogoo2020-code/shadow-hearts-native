@@ -45,6 +45,7 @@ public final class Prefs {
     public boolean hwGs;
     public boolean fastTextures;
     public boolean texOverrides;
+    public boolean classicGraphicsGuard;
     public boolean dpadAsLeftStick;
     public boolean showFps;
     public boolean autoLaunch;
@@ -130,6 +131,7 @@ public final class Prefs {
         p.hwGs = getBool(sp, "hwGs", !highEnd);
         p.fastTextures = getBool(sp, "fastTextures", classic);
         p.texOverrides = getBool(sp, "texOverrides", false);
+        p.classicGraphicsGuard = getBool(sp, "classicGraphicsGuard", true);
         p.dpadAsLeftStick = getBool(sp, "dpadAsLeftStick", classic || !highEnd);
         p.showFps = getBool(sp, "showFps", false);
         p.autoLaunch = getBool(sp, "autoLaunch", false);
@@ -151,6 +153,7 @@ public final class Prefs {
         sp.setProperty("hwGs", String.valueOf(hwGs));
         sp.setProperty("fastTextures", String.valueOf(fastTextures));
         sp.setProperty("texOverrides", String.valueOf(texOverrides));
+        sp.setProperty("classicGraphicsGuard", String.valueOf(classicGraphicsGuard));
         sp.setProperty("dpadAsLeftStick", String.valueOf(dpadAsLeftStick));
         sp.setProperty("showFps", String.valueOf(showFps));
         sp.setProperty("autoLaunch", String.valueOf(autoLaunch));
@@ -173,6 +176,7 @@ public final class Prefs {
         hwGs = true;
         fastTextures = true;
         texOverrides = false;
+        classicGraphicsGuard = true;
         dpadAsLeftStick = true;
     }
 
@@ -207,6 +211,7 @@ public final class Prefs {
 
     public int resolveVideoOpts() {
         final int displayFlags = (aspectMode == ASPECT_31_27_CROP ? 16 : 0) | (blendFields ? 0 : 32);
+        if (useClassicGraphicsGuard()) return displayFlags | 8;
         switch (filterMode) {
             case FILTER_FAST_MOBILE: return displayFlags | 8;
             case FILTER_CAS_SHARP: return displayFlags | 4;
@@ -215,6 +220,26 @@ public final class Prefs {
             case FILTER_SOFT: return displayFlags | 2;
             default: return displayFlags | 8;
         }
+    }
+
+    public boolean useClassicGraphicsGuard() {
+        return isRetroidClassic() && classicGraphicsGuard;
+    }
+
+    public boolean useHardwareGs() {
+        return useClassicGraphicsGuard() || hwGs;
+    }
+
+    public int worldScale() {
+        return useHardwareGs() ? 1 : resScale;
+    }
+
+    public boolean useHdTexturePacks() {
+        return !useHardwareGs() && texOverrides;
+    }
+
+    public int timingMode() {
+        return useClassicGraphicsGuard() ? FPS_60_ACCURATE : fpsMode;
     }
 
     public static String aspectLabel(int mode) {

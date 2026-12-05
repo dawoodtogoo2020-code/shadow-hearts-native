@@ -81,6 +81,13 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            NativeBridge.load(this);
+        } catch (UnsatisfiedLinkError | SecurityException error) {
+            Toast.makeText(this, "Could not load game module: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = Prefs.load(this);
 
@@ -175,20 +182,21 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             File extFiles = getExternalFilesDir(null);
             String dataDir = (extFiles != null ? extFiles : getFilesDir()).getAbsolutePath();
             float aspect = prefs.resolveAspect(screenW, screenH);
+            boolean classic = prefs.useClassicGraphicsGuard();
             boolean ok = NativeBridge.nativeStart(
                     prefs.discPath,
                     dataDir,
-                    prefs.resScale,
+                    prefs.worldScale(),
                     aspect,
                     prefs.horPlus,
                     prefs.resolveVideoOpts(),
                     prefs.sharp2d,
                     prefs.edgeClamp,
-                    prefs.fpsMode,
-                    prefs.stableAudio,
-                    prefs.hwGs,
-                    prefs.fastTextures,
-                    prefs.texOverrides,
+                    prefs.timingMode(),
+                    classic || prefs.stableAudio,
+                    prefs.useHardwareGs(),
+                    classic || prefs.fastTextures,
+                    prefs.useHdTexturePacks(),
                     holder.getSurface(),
                     screenW,
                     screenH);
@@ -316,18 +324,20 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             NativeBridge.nativeSetVideoOptions(prefs.resolveVideoOpts());
             rebuildQuickMenu();
         });
-        addMenuRow("Frame Rate: " + (prefs.fpsMode == Prefs.FPS_UNLOCKED ? "Unlocked FPS" : (prefs.fpsMode == Prefs.FPS_30_PACE ? "30 Hz" : "60 Hz Accurate")), false, v -> {
-            prefs.fpsMode = (prefs.fpsMode + 1) % 3;
-            prefs.save(this);
-            NativeBridge.nativeSetFpsMode(prefs.fpsMode);
-            rebuildQuickMenu();
-        });
-        addMenuRow("Filter: " + Prefs.filterLabel(prefs.filterMode), false, v -> {
-            prefs.filterMode = (prefs.filterMode + 1) % 5;
-            prefs.save(this);
-            NativeBridge.nativeSetVideoOptions(prefs.resolveVideoOpts());
-            rebuildQuickMenu();
-        });
+        if (!prefs.useClassicGraphicsGuard()) {
+            addMenuRow("Frame Rate: " + Prefs.fpsLabel(prefs.fpsMode), false, v -> {
+                prefs.fpsMode = (prefs.fpsMode + 1) % 3;
+                prefs.save(this);
+                NativeBridge.nativeSetFpsMode(prefs.fpsMode);
+                rebuildQuickMenu();
+            });
+            addMenuRow("Filter: " + Prefs.filterLabel(prefs.filterMode), false, v -> {
+                prefs.filterMode = (prefs.filterMode + 1) % 5;
+                prefs.save(this);
+                NativeBridge.nativeSetVideoOptions(prefs.resolveVideoOpts());
+                rebuildQuickMenu();
+            });
+        }
         addMenuRow("Quick Save State", false, v -> {
             NativeBridge.nativeQuickSave();
             Toast.makeText(this, "Quick Save requested", Toast.LENGTH_SHORT).show();

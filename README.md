@@ -2,7 +2,11 @@
 
 An unofficial Android arm64 owner-build preview for the North American PS2 release of Shadow Hearts (SLUS-20347). The build translates the game executable from your own disc on your computer. The source kit includes build tools, runtime code and original launcher artwork. You need your own game disc image to build and play.
 
-## Build and install
+## Standalone Android launcher
+
+The public launcher accepts a module generated on your computer from your own North American disc. It installs separately from the private owner build. See the [setup instructions](android/public-loader/PLAYING.md).
+
+## Build and install the private owner APK
 
 Install Python 3, Ninja, CMake and a recent C++ compiler with C++23 library support. Install a JDK and use Android Studio's SDK Manager to install Android SDK Platform 36, Build-Tools 36.0.0 and NDK 28.2.13676358. The build script supports macOS and x86-64 Linux. Set `JAVA_HOME` if the JDK is separate from your system Java, and `ANDROID_HOME` if the SDK is outside its default location. The first build downloads a pinned, checksum-verified Android release of wgpu-native.
 

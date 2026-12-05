@@ -3,9 +3,13 @@ package local.retroid.shadowhearts;
 import android.view.Surface;
 
 public final class NativeBridge {
-    static {
+    public static void load(android.content.Context context) {
         System.loadLibrary("wgpu_native");
-        System.loadLibrary("shadowhearts");
+        if (context.getResources().getBoolean(R.bool.import_owner_module)) {
+            System.load(new java.io.File(context.getFilesDir(), "owner-module.so").getAbsolutePath());
+        } else {
+            System.loadLibrary("shadowhearts");
+        }
     }
 
     public static native boolean nativeStart(

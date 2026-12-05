@@ -93,7 +93,7 @@ public class LauncherActivity extends Activity {
         boolean direct = getIntent() != null && getIntent().getBooleanExtra("direct", false);
         if (state == null && (direct || prefs.autoLaunch) && discReady()) {
             launchGame();
-            if (direct) {
+            if (direct && (!getResources().getBoolean(R.bool.import_owner_module) || new File(getFilesDir(), "owner-module.so").isFile())) {
                 finish();
                 return;
             }
@@ -322,10 +322,13 @@ public class LauncherActivity extends Activity {
         setup.setBackground(panel(PANEL, BORDER, 9));
         setup.setPadding(0, dp(11), 0, dp(11));
         addSummary(setup, "Display", displayRatio(), false);
-        addSummary(setup, "World", (prefs.hwGs ? 1 : prefs.resScale) + "× resolution", true);
-        addSummary(setup, "Timing", FRAME_RATES[prefs.fpsMode], true);
+        addSummary(setup, "World", prefs.worldScale() + "× resolution", true);
+        addSummary(setup, "Timing", FRAME_RATES[prefs.timingMode()], true);
         content.addView(setup, fillRow());
 
+        if (getResources().getBoolean(R.bool.import_owner_module) && new File(getFilesDir(), "owner-module.so").isFile()) {
+            addRow("owner-module", "Replace owner module", "Choose the new module generated from your disc. Your saves stay in place.", "Select", v -> pickOwnerModule());
+        }
         section("Presets");
         addRow("classic", "Retroid Pocket Classic", "31:27 full image, 1× hardware rendering, 60 Hz target.",
                 "Apply", v -> {
@@ -333,11 +336,13 @@ public class LauncherActivity extends Activity {
                     saveAndRefresh("classic");
                     Toast.makeText(this, "Classic preset applied", Toast.LENGTH_SHORT).show();
                 });
-        addRow("high", "AYN Thor / Odin", "16:9 Hor+, 3× compute rendering, unlocked timing.", "Apply", v -> {
-            prefs.applyOdinThorPreset();
-            saveAndRefresh("high");
-            Toast.makeText(this, "Thor / Odin preset applied", Toast.LENGTH_SHORT).show();
-        });
+        if (!Prefs.isRetroidClassic()) {
+            addRow("high", "AYN Thor / Odin", "16:9 Hor+, 3× compute rendering, unlocked timing.", "Apply", v -> {
+                prefs.applyOdinThorPreset();
+                saveAndRefresh("high");
+                Toast.makeText(this, "Thor / Odin preset applied", Toast.LENGTH_SHORT).show();
+            });
+        }
     }
 
     private String displayRatio() {
@@ -377,8 +382,12 @@ public class LauncherActivity extends Activity {
             toggle("camera", "Hor+ camera", "Widen the camera in supported 3D scenes.", prefs.horPlus, v -> prefs.horPlus = v);
         }
         section("Presentation");
-        choice("scaler", "Output filter", "Scale the finished picture to the display.",
-                prefs.filterMode, OUTPUT_FILTERS, OUTPUT_DETAILS, v -> prefs.filterMode = v);
+        if (prefs.useClassicGraphicsGuard()) {
+            addRow("scaler", "Output filter", "Use Custom graphics to try more demanding filters.", "Fast Mobile", null);
+        } else {
+            choice("scaler", "Output filter", "Scale the finished picture to the display.",
+                    prefs.filterMode, OUTPUT_FILTERS, OUTPUT_DETAILS, v -> prefs.filterMode = v);
+        }
         choice("fields", "Interlaced fields", "Control how the display combines PS2 fields.",
                 prefs.blendFields ? 0 : 1, new String[]{"Blend fields", "Single field"},
                 new String[]{"Blend adjacent fields to steady text and fine edges.",
@@ -387,30 +396,43 @@ public class LauncherActivity extends Activity {
     }
 
     private void renderGraphics() {
+        if (Prefs.isRetroidClassic()) {
+            choice("graphics-mode", "Graphics profile", "The Classic profile keeps demanding options out of the way.",
+                    prefs.classicGraphicsGuard ? 0 : 1, new String[]{"Classic 60 Hz", "Custom (experimental)"},
+                    new String[]{"Keep the fast renderer, 1× resolution, and original game timing.",
+                            "Use your saved settings. Compute rendering, higher resolutions, and filters can slow gameplay."},
+                    v -> prefs.classicGraphicsGuard = v == 0);
+        }
+        boolean classic = prefs.useClassicGraphicsGuard();
         section("World");
-        choice("renderer", "Renderer", prefs.hwGs ? "Fast rendering at original world resolution."
-                        : "Enable higher world resolutions and texture packs.",
-                prefs.hwGs ? 0 : 1, new String[]{"Hardware GS", "Compute GS"},
-                new String[]{"Fast 1× rendering for the Classic.", "Higher rendering scales and HD texture packs. Needs more GPU time."},
-                v -> prefs.hwGs = v == 0);
-        if (prefs.hwGs) {
+        if (classic) {
+            addRow("renderer", "Renderer", "Original world resolution with fast nearest texture sampling.",
+                    "Hardware GS · 1×", null);
+        } else {
+            choice("renderer", "Renderer", prefs.hwGs ? "Fast rendering at original world resolution."
+                            : "Enable higher world resolutions and texture packs.",
+                    prefs.hwGs ? 0 : 1, new String[]{"Hardware GS", "Compute GS"},
+                    new String[]{"Fast 1× rendering for the Classic.", "Higher rendering scales and HD texture packs. Needs more GPU time."},
+                    v -> prefs.hwGs = v == 0);
+        }
+        if (!classic && prefs.hwGs) {
             addRow("scale-fixed", "World resolution", "Choose Compute GS to increase world resolution.", "1×", null);
             choice("textures", "World texture filter", "Sample surfaces such as scenery and character textures.",
                     prefs.fastTextures ? 0 : 1, new String[]{"Fast nearest", "Game filtering"},
                     new String[]{"Use nearest sampling for speed.", "Use the original sampling requested by the game."},
                     v -> prefs.fastTextures = v == 0);
-        } else {
+        } else if (!classic) {
             choice("scale", "World resolution", "Higher scales sharpen the world and increase GPU load.",
                     prefs.resScale - 1, new String[]{"1×", "2×", "3×", "4×"}, null, v -> prefs.resScale = v + 1);
         }
         section("Interface");
-        choice("ui-filter", "2D UI texture filter", prefs.hwGs
+        choice("ui-filter", "2D UI texture filter", prefs.useHardwareGs()
                         ? "Tune the sampling of text and flat sprites separately from world textures."
                         : "Tune UI edges when Compute GS is set above 1×.",
                 prefs.sharp2d, new String[]{"Smooth", "Balanced", "Sharp"},
                 new String[]{"Blend texel edges smoothly.", "Keep moderate edge sharpness.", "Keep fine glyph strokes and sprite edges defined."},
                 v -> prefs.sharp2d = v);
-        if (!prefs.hwGs) {
+        if (!prefs.useHardwareGs()) {
             toggle("edge", "Sprite edge clamp", "Reduce edge bleed on upscaled sprites.", prefs.edgeClamp, v -> prefs.edgeClamp = v);
             toggle("overrides", "HD texture packs", "Load replacement textures from the app’s textures folder.", prefs.texOverrides, v -> prefs.texOverrides = v);
         }
@@ -418,12 +440,17 @@ public class LauncherActivity extends Activity {
 
     private void renderSystem() {
         section("Timing & sound");
-        choice("rate", "Frame rate mode", "Choose the game’s timing target.",
-                prefs.fpsMode, FRAME_RATES, FRAME_DETAILS, v -> prefs.fpsMode = v);
-        choice("audio", "Audio buffer", "A larger buffer helps absorb short stalls.",
-                prefs.stableAudio ? 0 : 1, new String[]{"Stable", "Low latency"},
-                new String[]{"Use a longer buffer for smoother audio through short stalls.", "Use a shorter buffer for more immediate audio."},
-                v -> prefs.stableAudio = v == 0);
+        if (prefs.useClassicGraphicsGuard()) {
+            addRow("rate", "Frame rate mode", "Preserve the original Judgment Ring timing.", "60 Hz Accurate", null);
+            addRow("audio", "Audio buffer", "Absorb short stalls.", "Stable", null);
+        } else {
+            choice("rate", "Frame rate mode", "Choose the game’s timing target.",
+                    prefs.fpsMode, FRAME_RATES, FRAME_DETAILS, v -> prefs.fpsMode = v);
+            choice("audio", "Audio buffer", "A larger buffer helps absorb short stalls.",
+                    prefs.stableAudio ? 0 : 1, new String[]{"Stable", "Low latency"},
+                    new String[]{"Use a longer buffer for smoother audio through short stalls.", "Use a shorter buffer for more immediate audio."},
+                    v -> prefs.stableAudio = v == 0);
+        }
         toggle("overlay", "Performance overlay", "Show emulation FPS and the longest frame interval in the last half-second sample.",
                 prefs.showFps, v -> prefs.showFps = v);
 
@@ -606,6 +633,50 @@ public class LauncherActivity extends Activity {
         Toast.makeText(this, discReady() ? "Game disc found" : "Shadow Hearts disc not found", Toast.LENGTH_SHORT).show();
     }
 
+    private static final int PICK_OWNER_MODULE = 823;
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_OWNER_MODULE || result != RESULT_OK || data == null || data.getData() == null) return;
+        File module = new File(getFilesDir(), "owner-module.so");
+        File tmp = new File(getFilesDir(), "owner-module.tmp");
+        try {
+            if (tmp.exists() && !tmp.delete()) throw new java.io.IOException("Cannot remove incomplete prior import");
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            try (java.io.InputStream input = getContentResolver().openInputStream(data.getData()); java.io.FileOutputStream output = new java.io.FileOutputStream(tmp)) {
+                if (input == null) throw new java.io.IOException("Cannot open selected file");
+                if (!tmp.setReadOnly()) throw new java.io.IOException("Cannot protect module file");
+                byte[] buf = new byte[65536]; int n; long total = 0;
+                while ((n = input.read(buf)) != -1) { total += n; if (total > 256L*1024*1024) throw new java.io.IOException("Module too large"); digest.update(buf, 0, n); output.write(buf, 0, n); }
+            }
+            StringBuilder hex = new StringBuilder(); for (byte b : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            try (java.io.DataInputStream f = new java.io.DataInputStream(new java.io.FileInputStream(tmp))) {
+                byte[] header = new byte[20];
+                f.readFully(header);
+                if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' || header[3] != 'F' || header[4] != 2 || header[5] != 1 || header[16] != 3 || header[17] != 0 || (header[18] & 255) != 183 || header[19] != 0) throw new java.io.IOException("Expected an ARM64 Android module");
+            }
+            android.widget.EditText expected = new android.widget.EditText(this);
+            expected.setSingleLine(true);
+            expected.setHint("SHA-256 from your build output");
+            new android.app.AlertDialog.Builder(this).setTitle("Confirm your own module")
+                .setMessage("This file contains executable code with this app's permissions. Only use a module you built yourself from trusted source. Enter the SHA-256 printed by your build; this checks the transfer, not the code's safety.")
+                .setView(expected)
+                .setPositiveButton("Verify and import", (dialog, which) -> {
+                    if (!hex.toString().equalsIgnoreCase(expected.getText().toString().trim())) { tmp.delete(); Toast.makeText(this, "SHA-256 does not match", Toast.LENGTH_LONG).show(); return; }
+                    if (!tmp.renameTo(module)) { tmp.delete(); Toast.makeText(this, "Could not install module", Toast.LENGTH_LONG).show(); return; }
+                    Toast.makeText(this, "Module imported", Toast.LENGTH_SHORT).show();
+                    launchGame();
+                })
+                .setNegativeButton("Cancel", (dialog, which) -> tmp.delete())
+                .setOnCancelListener(dialog -> tmp.delete()).show();
+        } catch (Exception e) { tmp.delete(); Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+    private void pickOwnerModule() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick, PICK_OWNER_MODULE);
+    }
+
     private void launchGame() {
         if (!hasStorageAccess()) {
             requestStoragePerm();
@@ -613,6 +684,13 @@ public class LauncherActivity extends Activity {
         }
         if (!discReady()) {
             Toast.makeText(this, "Shadow Hearts disc not found. Rescan storage in System.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (getResources().getBoolean(R.bool.import_owner_module) && !new File(getFilesDir(), "owner-module.so").isFile()) {
+            new android.app.AlertDialog.Builder(this).setTitle("Import your owner-built module")
+                .setMessage("Select the module you built from your own game. You will need the SHA-256 printed by the build.")
+                .setPositiveButton("Select file", (dialog, which) -> pickOwnerModule())
+                .setNegativeButton("Cancel", null).show();
             return;
         }
         prefs.save(this);
