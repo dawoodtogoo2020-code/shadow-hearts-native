@@ -19,7 +19,8 @@ final class TouchLayout {
     final float[] x = new float[LABEL.length], y = new float[LABEL.length];
     float unit;
 
-    static int axis(int pressed, int negative, int positive) {
+    static int axis(int pressed, int negative, int positive, int physical) {
+        if ((pressed & (negative | positive)) == 0) return physical;
         if (((pressed & negative) != 0) == ((pressed & positive) != 0)) return 0x80;
         return (pressed & negative) != 0 ? 0 : 255;
     }

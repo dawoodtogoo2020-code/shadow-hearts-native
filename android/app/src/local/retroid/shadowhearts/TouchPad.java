@@ -17,6 +17,7 @@ final class TouchPad extends View {
     private final IntConsumer onButtons;
     private final Runnable onMenu;
     private int pressed;
+    private boolean tracking;
 
     TouchPad(Context context, IntConsumer onButtons, Runnable onMenu) {
         super(context);
@@ -64,7 +65,10 @@ final class TouchPad extends View {
         }
     }
 
-    void clear() { update(0); }
+    void clear() {
+        tracking = false;
+        update(0);
+    }
 
     private void update(int next) {
         if (pressed == next) return;
@@ -75,6 +79,10 @@ final class TouchPad extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
+        // Android can continue dispatching a gesture after a controller
+        // connects or a menu takes over. Wait for a fresh visible press.
+        if (action == MotionEvent.ACTION_DOWN) tracking = isShown();
+        if (!tracking) return false;
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             clear();
             return true;

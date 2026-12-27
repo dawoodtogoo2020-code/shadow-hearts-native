@@ -463,14 +463,12 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, In
         buttons |= TouchLayout.digital(touchButtons);
         int directions = touchButtons & TouchLayout.DIRECTIONS;
         if (directions != 0) {
-            int x = TouchLayout.axis(directions, BTN_LEFT, BTN_RIGHT);
-            int y = TouchLayout.axis(directions, BTN_UP, BTN_DOWN);
             if ((touchButtons & BTN_SELECT) != 0) {
-                rx = x;
-                ry = y;
+                rx = TouchLayout.axis(directions, BTN_LEFT, BTN_RIGHT, rx);
+                ry = TouchLayout.axis(directions, BTN_UP, BTN_DOWN, ry);
             } else {
-                lx = x;
-                ly = y;
+                lx = TouchLayout.axis(directions, BTN_LEFT, BTN_RIGHT, lx);
+                ly = TouchLayout.axis(directions, BTN_UP, BTN_DOWN, ly);
             }
         }
         NativeBridge.nativeSetPad(buttons, lx, ly, rx, ry);

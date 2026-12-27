@@ -31,10 +31,11 @@ public final class TouchLayoutTest {
             check(TouchLayout.digital(diagonal | cross) == 0x4030);
             check(TouchLayout.digital(diagonal | cross | 1) == cross);
             check(TouchLayout.digital(1) == 1);
-            check(TouchLayout.axis(diagonal, 128, 32) == 255);
-            check(TouchLayout.axis(diagonal, 16, 64) == 0);
-            check(TouchLayout.axis(128 | 32, 128, 32) == 128);
-            check(TouchLayout.axis(0, 16, 64) == 128);
+            check(TouchLayout.axis(diagonal, 128, 32, 19) == 255);
+            check(TouchLayout.axis(diagonal, 16, 64, 19) == 0);
+            check(TouchLayout.axis(128 | 32, 128, 32, 19) == 128);
+            check(TouchLayout.axis(32, 16, 64, 19) == 19);
+            check(TouchLayout.axis(0, 16, 64, 19) == 19);
         }
     }
 }
