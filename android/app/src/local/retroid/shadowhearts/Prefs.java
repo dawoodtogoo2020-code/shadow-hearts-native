@@ -47,6 +47,7 @@ public final class Prefs {
     public boolean texOverrides;
     public boolean classicGraphicsGuard;
     public boolean dpadAsLeftStick;
+    public int touchControls;
     public boolean showFps;
     public boolean autoLaunch;
 
@@ -132,6 +133,7 @@ public final class Prefs {
         p.fastTextures = getBool(sp, "fastTextures", classic);
         p.texOverrides = getBool(sp, "texOverrides", false);
         p.classicGraphicsGuard = getBool(sp, "classicGraphicsGuard", true);
+        p.touchControls = getChoice(sp, "touchControls", TouchLayout.AUTO, TouchLayout.AUTO, TouchLayout.OFF);
         p.dpadAsLeftStick = getBool(sp, "dpadAsLeftStick", classic || !highEnd);
         p.showFps = getBool(sp, "showFps", false);
         p.autoLaunch = getBool(sp, "autoLaunch", false);
@@ -154,6 +156,7 @@ public final class Prefs {
         sp.setProperty("fastTextures", String.valueOf(fastTextures));
         sp.setProperty("texOverrides", String.valueOf(texOverrides));
         sp.setProperty("classicGraphicsGuard", String.valueOf(classicGraphicsGuard));
+        sp.setProperty("touchControls", String.valueOf(touchControls));
         sp.setProperty("dpadAsLeftStick", String.valueOf(dpadAsLeftStick));
         sp.setProperty("showFps", String.valueOf(showFps));
         sp.setProperty("autoLaunch", String.valueOf(autoLaunch));

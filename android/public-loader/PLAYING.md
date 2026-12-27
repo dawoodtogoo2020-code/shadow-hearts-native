@@ -14,3 +14,9 @@ The ARM64 launcher requires two files you provide yourself: a North American Sha
 5. On the Retroid Pocket Classic, start with the **Classic 60 Hz** profile. The small movie at the lower right of the idle title screen is also present in the original US release.
 
 The public launcher has its own package and saves. Its APK includes the Android frontend, the GPU and C++ runtime libraries, and notices in `assets/THIRD-PARTY-NOTICES.txt`. The separate owner-build APK procedure remains available in the project README.
+
+## Touch controls
+
+During play, the on-screen controls appear automatically when no physical gamepad is connected. To override detection, choose **System → Controls → On-screen controls** in the launcher. You can also press Android Back to open the Quick Menu, tap **On-screen controls** to cycle through **Automatic**, **Always on** and **Off**, then resume.
+
+Slide a thumb around the arrows to move, including diagonally. Hold **Select** while using the arrows to steer the right stick instead. You can press an action button with a second finger. Tap **Menu** at the top to pause and open the Quick Menu. A physical controller continues to work with the overlay visible.

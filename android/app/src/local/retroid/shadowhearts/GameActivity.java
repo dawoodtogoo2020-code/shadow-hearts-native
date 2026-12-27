@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,12 +19,13 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
 
-public class GameActivity extends Activity implements SurfaceHolder.Callback {
+public class GameActivity extends Activity implements SurfaceHolder.Callback, InputManager.InputDeviceListener {
     // PS2 DualShock 2 bitmask (matches host/window.cpp Button enum)
     private static final int BTN_SELECT   = 1 << 0;
     private static final int BTN_L3       = 1 << 1;
@@ -45,6 +47,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private Prefs prefs;
     private SurfaceView surfaceView;
     private TextView fpsView;
+    private TouchPad touchPad;
+    private int touchButtons;
     private LinearLayout quickMenu;
     private LinearLayout quickMenuList;
 
@@ -112,6 +116,13 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         fpsLp.setMargins(dp(10), dp(10), 0, 0);
         root.addView(fpsView, fpsLp);
 
+        touchPad = new TouchPad(this, buttons -> {
+            touchButtons = buttons;
+            syncPad();
+        }, () -> toggleQuickMenu(true));
+        root.addView(touchPad, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         // Quick menu overlay (hidden until Back or Select+Start)
         quickMenu = new LinearLayout(this);
         quickMenu.setOrientation(LinearLayout.VERTICAL);
@@ -140,8 +151,12 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         quickMenuList.setOrientation(LinearLayout.VERTICAL);
         card.addView(quickMenuList);
 
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(dp(420), LinearLayout.LayoutParams.WRAP_CONTENT);
-        quickMenu.addView(card, cardLp);
+        // Make every row reachable on short landscape displays.
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(card);
+        quickMenu.addView(scroll, new LinearLayout.LayoutParams(
+                Math.min(dp(420), getResources().getDisplayMetrics().widthPixels),
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(quickMenu, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -168,6 +183,49 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyImmersive();
+        else releaseInput();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (touchPad == null) return;
+        getSystemService(InputManager.class).registerInputDeviceListener(this, handler);
+        updateTouchControls();
+    }
+
+    @Override protected void onStop() {
+        if (touchPad != null) getSystemService(InputManager.class).unregisterInputDeviceListener(this);
+        super.onStop();
+    }
+
+    @Override public void onInputDeviceAdded(int id) { updateTouchControls(); }
+    @Override public void onInputDeviceChanged(int id) { updateTouchControls(); }
+    @Override public void onInputDeviceRemoved(int id) {
+        releaseInput();
+        updateTouchControls();
+    }
+
+    private void updateTouchControls() {
+        boolean gamepad = false;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual() && device.supportsSource(InputDevice.SOURCE_GAMEPAD)) {
+                gamepad = true;
+                break;
+            }
+        }
+        boolean show = !menuVisible && TouchLayout.visible(prefs.touchControls, gamepad);
+        if (!show) touchPad.clear();
+        touchPad.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void releaseInput() {
+        heldButtons = touchButtons = 0;
+        selectHeld = hatUp = hatDown = hatLeft = hatRight = false;
+        keyUp = keyDown = keyLeft = keyRight = trigL2 = trigR2 = false;
+        analogLx = analogLy = analogRx = analogRy = 0x80;
+        if (touchPad != null) touchPad.clear();
+        syncPad();
     }
 
     @Override
@@ -226,6 +284,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        releaseInput();
         if (engineStarted) {
             NativeBridge.nativeSetPaused(true);
         }
@@ -233,6 +292,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onPause() {
+        releaseInput();
         super.onPause();
         if (engineStarted) {
             NativeBridge.nativeSetPaused(true);
@@ -296,16 +356,14 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void toggleQuickMenu(boolean show) {
+        releaseInput();
         menuVisible = show;
+        updateTouchControls();
         if (engineStarted) {
             NativeBridge.nativeSetPaused(show);
         }
         if (!show) {
             quickMenu.setVisibility(View.GONE);
-            // Clear stuck inputs when resuming
-            heldButtons = 0;
-            selectHeld = false;
-            syncPad();
             applyImmersive();
             return;
         }
@@ -316,6 +374,11 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private void rebuildQuickMenu() {
         quickMenuList.removeAllViews();
         View resume = addMenuRow("Resume Game", true, v -> toggleQuickMenu(false));
+        addMenuRow("On-screen controls: " + TouchLayout.MODES[prefs.touchControls], false, v -> {
+            prefs.touchControls = (prefs.touchControls + 1) % TouchLayout.MODES.length;
+            prefs.save(this);
+            rebuildQuickMenu();
+        });
         addMenuRow("Aspect: " + Prefs.aspectLabel(prefs.aspectMode) + (prefs.horPlus ? " [Hor+]" : ""), false, v -> {
             prefs.aspectMode = (prefs.aspectMode + 1) % Prefs.ASPECT_MODE_COUNT;
             prefs.horPlus = (prefs.aspectMode == Prefs.ASPECT_16_9 || prefs.aspectMode == Prefs.ASPECT_21_9);
@@ -394,6 +457,20 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
                     if (up) ly = 0x00;
                     else if (down) ly = 0xFF;
                 }
+            }
+        }
+        // Touch arrows also drive movement on devices with separate physical sticks.
+        buttons |= TouchLayout.digital(touchButtons);
+        int directions = touchButtons & TouchLayout.DIRECTIONS;
+        if (directions != 0) {
+            int x = TouchLayout.axis(directions, BTN_LEFT, BTN_RIGHT);
+            int y = TouchLayout.axis(directions, BTN_UP, BTN_DOWN);
+            if ((touchButtons & BTN_SELECT) != 0) {
+                rx = x;
+                ry = y;
+            } else {
+                lx = x;
+                ly = y;
             }
         }
         NativeBridge.nativeSetPad(buttons, lx, ly, rx, ry);
