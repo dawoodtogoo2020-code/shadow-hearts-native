@@ -455,6 +455,12 @@ public class LauncherActivity extends Activity {
                 prefs.showFps, v -> prefs.showFps = v);
 
         section("Controls");
+        choice("touch", "On-screen controls", "Use the touch pad for movement. Hold Select for the right stick.",
+                prefs.touchControls, TouchLayout.MODES,
+                new String[]{"Show when no physical gamepad is connected.",
+                        "Keep the buttons visible even with a controller connected.",
+                        "Use a physical controller or keyboard only."},
+                v -> prefs.touchControls = v);
         choice("dpad", "D-pad mapping", "Select + Start opens the Quick Menu during play.",
                 prefs.dpadAsLeftStick ? 0 : 1, new String[]{"Classic D-pad", "Separate sticks"},
                 new String[]{"Use the D-pad for movement and menus. Hold Select to emulate the right stick.",
